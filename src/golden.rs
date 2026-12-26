@@ -15,6 +15,7 @@ pub struct GoldenRatio;
 
 impl GoldenRatio {
     /// φ = (1 + √5) / 2 ≈ 1.6180339887...
+    #[allow(clippy::approx_constant)] // the std constant needs a newer toolchain
     pub const PHI: f64 = 1.618_033_988_749_895;
 
     /// 1/φ = φ - 1 ≈ 0.6180339887...
