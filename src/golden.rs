@@ -15,7 +15,7 @@ pub struct GoldenRatio;
 
 impl GoldenRatio {
     /// φ = (1 + √5) / 2 ≈ 1.6180339887...
-    pub const PHI: f64 = 1.6180339887498948482;
+    pub const PHI: f64 = 1.618_033_988_749_895;
 
     /// 1/φ = φ - 1 ≈ 0.6180339887...
     pub const PHI_INV: f64 = Self::PHI - 1.0;
@@ -33,35 +33,36 @@ impl GoldenRatio {
     /// Continued fraction coefficients of φ: [1; 1, 1, 1, ...]
     /// All 1s → slowest possible convergence → most irrational.
     pub fn continued_fraction(depth: usize) -> Vec<u64> {
-        vec![1; depth]
+        vec![1; depth.min(1_000_000)]
     }
 
     /// Evaluate a continued fraction [a₀; a₁, a₂, ...] as a rational approximation.
-    pub fn evaluate_cf(coeffs: &[u64]) -> (u64, u64) {
+    /// `None` if the convergent does not fit in 64 bits.
+    pub fn evaluate_cf(coeffs: &[u64]) -> Option<(u64, u64)> {
         if coeffs.is_empty() {
-            return (1, 1);
+            return Some((1, 1));
         }
-        let mut num = coeffs[0] as u64;
+        let mut num = coeffs[0];
         let mut den = 1u64;
         let mut prev_num = 1u64;
         let mut prev_den = 0u64;
 
         for &c in &coeffs[1..] {
-            let new_num = c * num + prev_num;
-            let new_den = c * den + prev_den;
+            let new_num = c.checked_mul(num)?.checked_add(prev_num)?;
+            let new_den = c.checked_mul(den)?.checked_add(prev_den)?;
             prev_num = num;
             prev_den = den;
             num = new_num;
             den = new_den;
         }
-        (num, den)
+        Some((num, den))
     }
 
     /// Successive rational approximations to φ.
     /// These are ratios of consecutive Fibonacci numbers.
     pub fn rational_approximations(n: usize) -> Vec<(u64, u64)> {
         (1..=n)
-            .map(|depth| Self::evaluate_cf(&Self::continued_fraction(depth)))
+            .map_while(|depth| Self::evaluate_cf(&Self::continued_fraction(depth)))
             .collect()
     }
 
@@ -70,7 +71,7 @@ impl GoldenRatio {
     /// has infinitely many solutions. For φ, this is exactly 2 (worst case).
     pub fn irrationality_measure(x: f64, max_q: u64) -> f64 {
         let mut best_mu = 0.0_f64;
-        for q in 2..=max_q {
+        for q in 2..=max_q.min(10_000_000) {
             let p = (x * q as f64).round() as i64;
             let err = (x - p as f64 / q as f64).abs();
             if err > 0.0 {
@@ -84,22 +85,28 @@ impl GoldenRatio {
     }
 
     /// Compute the nth Fibonacci number (0-indexed).
-    pub fn fibonacci(n: u64) -> u64 {
+    /// `None` past F(93), which does not fit in 64 bits.
+    pub fn fibonacci(n: u64) -> Option<u64> {
+        if n > 93 {
+            return None;
+        }
         let mut a = 0u64;
         let mut b = 1u64;
         for _ in 0..n {
-            let tmp = a + b;
+            let tmp = a.saturating_add(b);
             a = b;
             b = tmp;
         }
-        a
+        Some(a)
     }
 
     /// Verify φ = F(n+1)/F(n) as n → ∞.
     pub fn golden_ratio_convergence(n: usize) -> f64 {
-        let a = Self::fibonacci(n as u64 + 1) as f64;
-        let b = Self::fibonacci(n as u64) as f64;
-        a / b
+        // F(n+1)/F(n), by r -> 1 + 1/r; past 100 steps it no longer changes.
+        if n == 0 {
+            return f64::INFINITY;
+        }
+        (1..n.min(100)).fold(1.0, |r, _| 1.0 + 1.0 / r)
     }
 
     /// Golden ratio conjugate: ψ = 1 - φ = -1/φ ≈ -0.618
@@ -114,7 +121,7 @@ impl GoldenRatio {
     /// Each point at distance sqrt(k) * scale, angle k * golden_angle.
     /// Produces Fermat's spiral — the sunflower pattern.
     pub fn phyllotaxis(n: usize, scale: f64) -> Vec<(f64, f64)> {
-        (0..n)
+        (0..n.min(1_000_000))
             .map(|k| {
                 let r = (k as f64).sqrt() * scale;
                 let theta = k as f64 * Self::GOLDEN_ANGLE;
@@ -127,7 +134,7 @@ impl GoldenRatio {
     /// Golden angle phyllotaxis maximizes the minimum distance between points.
     pub fn packing_quality(points: &[(f64, f64)]) -> f64 {
         if points.len() < 2 {
-            return 0.0;
+            return f64::NAN;
         }
         let mut min_dist = f64::INFINITY;
         for i in 0..points.len() {
@@ -184,8 +191,8 @@ mod tests {
     fn test_rational_approximations_are_fibonacci_ratios() {
         let approx = GoldenRatio::rational_approximations(8);
         for (i, (p, q)) in approx.iter().enumerate() {
-            assert_eq!(*p, GoldenRatio::fibonacci((i + 2) as u64));
-            assert_eq!(*q, GoldenRatio::fibonacci((i + 1) as u64));
+            assert_eq!(*p, GoldenRatio::fibonacci((i + 2) as u64).unwrap());
+            assert_eq!(*q, GoldenRatio::fibonacci((i + 1) as u64).unwrap());
         }
     }
 
@@ -213,7 +220,7 @@ mod tests {
     fn test_fibonacci_sequence() {
         let expected = [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
         for (i, &exp) in expected.iter().enumerate() {
-            assert_eq!(GoldenRatio::fibonacci(i as u64), exp);
+            assert_eq!(GoldenRatio::fibonacci(i as u64).unwrap(), exp);
         }
     }
 
@@ -251,6 +258,6 @@ mod tests {
 
     #[test]
     fn test_evaluate_cf_empty() {
-        assert_eq!(GoldenRatio::evaluate_cf(&[]), (1, 1));
+        assert_eq!(GoldenRatio::evaluate_cf(&[]), Some((1, 1)));
     }
 }

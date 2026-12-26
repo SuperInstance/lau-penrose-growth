@@ -7,6 +7,10 @@
 
 use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
+use std::collections::HashMap;
+
+/// Largest patch `inflate` will build.
+pub const MAX_RHOMBS: usize = 200_000;
 
 /// Edge arrow direction for matching rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,96 +99,152 @@ impl Rhomb {
         Self { rhomb_type, center, rotation, edge_length, edges }
     }
 
+    /// Edge marks in the order of `vertices()`. Type 1 is the single arrow,
+    /// type 2 the double arrow; `Forward` points counter-clockwise.
     fn make_edges(rhomb_type: RhombType, length: f64) -> [Edge; 4] {
-        match rhomb_type {
-            RhombType::Fat => [
-                Edge::new(length, EdgeArrow::Forward, 0),
-                Edge::new(length, EdgeArrow::Backward, 1),
-                Edge::new(length, EdgeArrow::Forward, 0),
-                Edge::new(length, EdgeArrow::Backward, 1),
-            ],
-            RhombType::Thin => [
-                Edge::new(length, EdgeArrow::Forward, 2),
-                Edge::new(length, EdgeArrow::Backward, 3),
-                Edge::new(length, EdgeArrow::Forward, 2),
-                Edge::new(length, EdgeArrow::Backward, 3),
-            ],
-        }
+        use EdgeArrow::{Backward, Forward};
+        let marks = match rhomb_type {
+            RhombType::Fat => [(1, Backward), (2, Forward), (2, Backward), (1, Forward)],
+            RhombType::Thin => [(1, Forward), (1, Backward), (2, Backward), (2, Forward)],
+        };
+        marks.map(|(kind, arrow)| Edge::new(length, arrow, kind))
     }
 
-    /// Get the four vertices of this rhomb in world coordinates.
+    /// Corners, counter-clockwise, starting at the one in the `rotation`
+    /// direction. Corners 0 and 2 are the acute ones.
     pub fn vertices(&self) -> [(f64, f64); 4] {
-        let acute = self.rhomb_type.acute_angle();
-        let half_diag1 = self.edge_length * (acute / 2.0).cos();
-        let half_diag2 = self.edge_length * (acute / 2.0).sin();
-        let angles = [0.0, acute, std::f64::consts::PI, std::f64::consts::PI + acute];
-        let r = self.rotation;
+        let half = self.rhomb_type.acute_angle() / 2.0;
+        let (along, across) = (self.edge_length * half.cos(), self.edge_length * half.sin());
+        let (cos, sin) = (self.rotation.cos(), self.rotation.sin());
         let (cx, cy) = self.center;
-        angles.map(|a| {
-            let cos = (a + r).cos();
-            let sin = (a + r).sin();
-            (cx + half_diag1 * cos, cy + half_diag2 * sin)
+        [
+            (cx + along * cos, cy + along * sin),
+            (cx - across * sin, cy + across * cos),
+            (cx - along * cos, cy - along * sin),
+            (cx + across * sin, cy - across * cos),
+        ]
+    }
+
+    /// Do the two rhombs carry matching marks on an edge they share?
+    /// False if they share no edge.
+    pub fn edges_match(&self, other: &Rhomb) -> bool {
+        let (a, b) = (self.vertices(), other.vertices());
+        let tol = 1e-6 * self.edge_length.abs();
+        let same = |p: (f64, f64), q: (f64, f64)| (p.0 - q.0).hypot(p.1 - q.1) <= tol;
+        (0..4).any(|i| {
+            (0..4).any(|j| {
+                same(a[i], b[(j + 1) % 4])
+                    && same(a[(i + 1) % 4], b[j])
+                    && self.edges[i].matches(&other.edges[j])
+            })
         })
     }
 
-    /// Check if two rhombs have matching edges (local coordination rule).
-    pub fn edges_match(&self, other: &Rhomb) -> bool {
-        // Check if any edge of self matches any edge of other
-        for e1 in &self.edges {
-            for e2 in &other.edges {
-                if e1.matches(e2) {
-                    return true;
-                }
-            }
-        }
-        false
-    }
-
-    /// Area of this rhomb.
     pub fn area(&self) -> f64 {
         self.rhomb_type.unit_area() * self.edge_length * self.edge_length
     }
 
-    /// Inflate: decompose this rhomb into smaller rhombs at φ scale.
-    /// Fat → 1 fat + 2 thin (with one thin being a half-rhomb pair)
-    /// Thin → 1 fat
-    pub fn inflate(&self) -> Vec<Rhomb> {
-        let new_length = self.edge_length / GoldenRatio::PHI;
+    /// The two Robinson triangles the rhomb is made of.
+    fn halves(&self) -> [Triangle; 2] {
+        let v = self.vertices().map(|(x, y)| P(x, y));
         match self.rhomb_type {
-            RhombType::Fat => {
-                // Decompose fat rhomb into smaller rhombs
-                let r1 = Rhomb::new(RhombType::Fat, self.center, self.rotation, new_length);
-                let offset1 = GoldenRatio::PHI_INV;
-                let (cx, cy) = self.center;
-                let (dx, dy) = (self.rotation.cos() * offset1, self.rotation.sin() * offset1);
-                let r2 = Rhomb::new(RhombType::Thin, (cx + dx, cy + dy), self.rotation, new_length);
-                let (dx2, dy2) = (-self.rotation.cos() * offset1, -self.rotation.sin() * offset1);
-                let r3 = Rhomb::new(RhombType::Thin, (cx + dx2, cy + dy2), self.rotation + std::f64::consts::PI / 5.0, new_length);
-                vec![r1, r2, r3]
-            }
-            RhombType::Thin => {
-                let r = Rhomb::new(RhombType::Fat, self.center, self.rotation, new_length);
-                vec![r]
-            }
+            // apexes are the obtuse corners, the base joins the acute ones
+            RhombType::Fat => [
+                Triangle(true, v[1], v[2], v[0]),
+                Triangle(true, v[3], v[2], v[0]),
+            ],
+            // apexes are the acute corners, the base joins the obtuse ones
+            RhombType::Thin => [
+                Triangle(false, v[0], v[3], v[1]),
+                Triangle(false, v[2], v[3], v[1]),
+            ],
         }
     }
 
-    /// Deflate: combine into a larger rhomb at φ scale.
-    /// Inverse of inflate.
-    pub fn deflate(&self) -> Option<Rhomb> {
-        let new_length = self.edge_length * GoldenRatio::PHI;
-        match self.rhomb_type {
-            RhombType::Fat => {
-                Some(Rhomb::new(RhombType::Thin, self.center, self.rotation, new_length))
-            }
-            RhombType::Thin => {
-                Some(Rhomb::new(RhombType::Fat, self.center, self.rotation, new_length))
-            }
-        }
+    /// Deflation: the rhombs, with edges 1/phi as long, that cover this one.
+    /// Those on its border stick out past it.
+    pub fn inflate(&self) -> Vec<Rhomb> {
+        deflate_all(std::slice::from_ref(self))
     }
 }
 
-/// A Penrose tiling: a collection of rhombs obeying matching rules.
+#[derive(Clone, Copy)]
+struct P(f64, f64);
+
+impl P {
+    /// The point a 1/phi of the way from `self` to `to`.
+    fn golden(self, to: P) -> P {
+        let t = GoldenRatio::PHI_INV;
+        P(self.0 + (to.0 - self.0) * t, self.1 + (to.1 - self.1) * t)
+    }
+}
+
+/// Half a rhomb: (is from a fat one, apex, base start, base end).
+struct Triangle(bool, P, P, P);
+
+impl Triangle {
+    fn split(&self, out: &mut Vec<Triangle>) {
+        let Triangle(fat, a, b, c) = *self;
+        if fat {
+            let q = b.golden(a);
+            let r = b.golden(c);
+            out.push(Triangle(true, r, c, a));
+            out.push(Triangle(true, q, r, b));
+            out.push(Triangle(false, r, q, a));
+        } else {
+            let p = a.golden(b);
+            out.push(Triangle(false, c, p, b));
+            out.push(Triangle(true, p, c, a));
+        }
+    }
+
+    /// The whole rhomb this triangle is half of.
+    fn rhomb(&self) -> Rhomb {
+        let Triangle(fat, a, b, c) = *self;
+        let center = ((b.0 + c.0) / 2.0, (b.1 + c.1) / 2.0);
+        let base = (c.1 - b.1).atan2(c.0 - b.0);
+        let (kind, rotation) = if fat {
+            (RhombType::Fat, base)
+        } else {
+            (RhombType::Thin, base - std::f64::consts::FRAC_PI_2)
+        };
+        Rhomb::new(kind, center, rotation, (a.0 - b.0).hypot(a.1 - b.1))
+    }
+}
+
+/// Deflate every rhomb once and join the triangle halves back into rhombs.
+fn deflate_all(rhombs: &[Rhomb]) -> Vec<Rhomb> {
+    let mut triangles = Vec::new();
+    for r in rhombs {
+        for half in r.halves() {
+            half.split(&mut triangles);
+        }
+    }
+    let mut seen: HashMap<(i64, i64), Vec<(f64, f64)>> = HashMap::new();
+    let mut out = Vec::new();
+    for t in &triangles {
+        let r = t.rhomb();
+        // Two halves of one rhomb have the same center.
+        let size = 0.1 * r.edge_length.abs();
+        let (x, y) = r.center;
+        let (i, j) = ((x / size).floor() as i64, (y / size).floor() as i64);
+        let known = (-1..=1).any(|di| {
+            (-1..=1).any(|dj| {
+                seen.get(&(i.saturating_add(di), j.saturating_add(dj)))
+                    .is_some_and(|c| {
+                        c.iter()
+                            .any(|c| (c.0 - x).hypot(c.1 - y) < 0.01 * size.abs())
+                    })
+            })
+        });
+        if !known {
+            seen.entry((i, j)).or_default().push(r.center);
+            out.push(r);
+        }
+    }
+    out
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PenroseTiling {
     /// The rhombs in the tiling.
@@ -194,86 +254,127 @@ pub struct PenroseTiling {
 }
 
 impl PenroseTiling {
-    /// Create an initial tiling from the "sun" configuration (10 fat rhombs).
-    pub fn sun(edge_length: f64) -> Self {
-        let mut rhombs = Vec::new();
-        for i in 0..10 {
-            let rotation = i as f64 * std::f64::consts::PI / 5.0;
-            rhombs.push(Rhomb::new(RhombType::Fat, (0.0, 0.0), rotation, edge_length));
-        }
-        Self { rhombs, generation: 0 }
-    }
-
-    /// Create an initial tiling from the "star" configuration (5 thin + 5 fat).
-    pub fn star(edge_length: f64) -> Self {
-        let mut rhombs = Vec::new();
-        for i in 0..5 {
-            let angle = i as f64 * 2.0 * std::f64::consts::PI / 5.0;
-            rhombs.push(Rhomb::new(RhombType::Fat, (0.0, 0.0), angle, edge_length));
-            rhombs.push(Rhomb::new(RhombType::Thin, (0.0, 0.0), angle + std::f64::consts::PI / 5.0, edge_length));
-        }
-        Self { rhombs, generation: 0 }
-    }
-
-    /// Inflate all rhombs: subdivide at φ scale.
-    pub fn inflate(&self) -> Self {
-        let rhombs: Vec<Rhomb> = self.rhombs.iter().flat_map(|r| r.inflate()).collect();
+    fn five(edge_length: f64, turn: f64) -> Self {
+        let acute = RhombType::Fat.acute_angle();
+        let reach = edge_length * (acute / 2.0).cos();
+        let rhombs = (0..5)
+            .map(|i| {
+                let angle = i as f64 * acute;
+                let center = (reach * angle.cos(), reach * angle.sin());
+                Rhomb::new(RhombType::Fat, center, angle + turn, edge_length)
+            })
+            .collect();
         Self {
             rhombs,
-            generation: self.generation + 1,
+            generation: 0,
         }
     }
 
-    /// Perform n inflation steps.
-    pub fn inflate_n(&self, n: u32) -> Self {
+    /// The sun: five fat rhombs sharing an acute corner at the origin.
+    pub fn sun(edge_length: f64) -> Self {
+        Self::five(edge_length, 0.0)
+    }
+
+    /// The star: the same outline with the edge marks the other way round.
+    pub fn star(edge_length: f64) -> Self {
+        Self::five(edge_length, std::f64::consts::PI)
+    }
+
+    /// One deflation step (edges become 1/phi as long). `None` if the result
+    /// could pass `MAX_RHOMBS`, or a rhomb has a non-finite number or an edge
+    /// that is not positive.
+    pub fn inflate(&self) -> Option<Self> {
+        if self.rhombs.len() > MAX_RHOMBS / 4 || !self.rhombs.iter().all(usable) {
+            return None;
+        }
+        Some(Self {
+            rhombs: deflate_all(&self.rhombs),
+            generation: self.generation.saturating_add(1),
+        })
+    }
+
+    pub fn inflate_n(&self, n: u32) -> Option<Self> {
         let mut tiling = self.clone();
         for _ in 0..n {
-            tiling = tiling.inflate();
+            if tiling.is_empty() {
+                return None;
+            }
+            tiling = tiling.inflate()?;
         }
-        tiling
+        Some(tiling)
     }
 
-    /// Count rhombs by type.
     pub fn count_by_type(&self) -> (usize, usize) {
-        let fat = self.rhombs.iter().filter(|r| r.rhomb_type == RhombType::Fat).count();
+        let fat = self
+            .rhombs
+            .iter()
+            .filter(|r| r.rhomb_type == RhombType::Fat)
+            .count();
         let thin = self.rhombs.len() - fat;
         (fat, thin)
     }
 
-    /// Ratio of fat to thin rhombs should approach φ.
     pub fn fat_thin_ratio(&self) -> f64 {
         let (fat, thin) = self.count_by_type();
-        if thin == 0 { return f64::INFINITY; }
+        if thin == 0 {
+            return f64::INFINITY;
+        }
         fat as f64 / thin as f64
     }
 
-    /// Total area of the tiling.
     pub fn total_area(&self) -> f64 {
         self.rhombs.iter().map(|r| r.area()).sum()
     }
 
-    /// Verify matching rules: check that adjacent edges have compatible arrows.
+    /// True if every edge shared by two rhombs carries matching marks and no
+    /// edge is shared by more. It does not look for overlaps or gaps away
+    /// from shared edges. An empty tiling is not verified.
     pub fn verify_matching_rules(&self) -> bool {
-        // In a valid Penrose tiling, all edge adjacencies respect matching rules.
-        // This is a simplified check — full verification requires edge adjacency computation.
-        let mut valid = true;
-        for rhomb in &self.rhombs {
-            // Each rhomb must have consistent internal edge types
-            match rhomb.rhomb_type {
-                RhombType::Fat => {
-                    valid &= rhomb.edges[0].edge_type == rhomb.edges[2].edge_type;
-                    valid &= rhomb.edges[1].edge_type == rhomb.edges[3].edge_type;
-                }
-                RhombType::Thin => {
-                    valid &= rhomb.edges[0].edge_type == rhomb.edges[2].edge_type;
-                    valid &= rhomb.edges[1].edge_type == rhomb.edges[3].edge_type;
+        if self.rhombs.is_empty() || !self.rhombs.iter().all(usable) {
+            return false;
+        }
+        let size = 0.1 * self.rhombs.iter().fold(f64::INFINITY, |m, r| m.min(r.edge_length));
+        let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        // (start, end, mark, how many rhombs use it)
+        let mut edges: Vec<((f64, f64), (f64, f64), Edge, u8)> = Vec::new();
+        let near = |p: (f64, f64), q: (f64, f64)| (p.0 - q.0).hypot(p.1 - q.1) < 0.01 * size;
+        for r in &self.rhombs {
+            let v = r.vertices();
+            for k in 0..4 {
+                let (from, to, mark) = (v[k], v[(k + 1) % 4], r.edges[k]);
+                let mid = ((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
+                let (i, j) = ((mid.0 / size).floor() as i64, (mid.1 / size).floor() as i64);
+                let found = (-1..=1)
+                    .flat_map(|di| (-1..=1).map(move |dj| (di, dj)))
+                    .flat_map(|(di, dj)| {
+                        cells
+                            .get(&(i.saturating_add(di), j.saturating_add(dj)))
+                            .into_iter()
+                            .flatten()
+                    })
+                    .copied()
+                    .find(|&e| {
+                        let (a, b, ..) = edges[e];
+                        near(mid, ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0))
+                    });
+                match found {
+                    None => {
+                        cells.entry((i, j)).or_default().push(edges.len());
+                        edges.push((from, to, mark, 1));
+                    }
+                    Some(e) => {
+                        let (a, b, other, used) = edges[e];
+                        if used != 1 || !near(a, to) || !near(b, from) || !other.matches(&mark) {
+                            return false;
+                        }
+                        edges[e].3 = 2;
+                    }
                 }
             }
         }
-        valid
+        true
     }
 
-    /// Number of rhombs in the tiling.
     pub fn len(&self) -> usize {
         self.rhombs.len()
     }
@@ -282,25 +383,37 @@ impl PenroseTiling {
         self.rhombs.is_empty()
     }
 
-    /// Check that the tiling has no translational symmetry (aperiodicity).
-    /// Statistical test: compare patch frequencies.
-    pub fn is_aperiodic(&self) -> bool {
-        // A Penrose tiling has 5-fold rotational symmetry but no translational symmetry.
-        // We verify the 5-fold rotational symmetry is present.
-        self.has_fivefold_symmetry()
-    }
-
-    /// Check for approximate 5-fold rotational symmetry.
+    /// Is every rhomb, turned by 72 degrees about the origin, another rhomb of
+    /// the patch? Compares centers and types.
     pub fn has_fivefold_symmetry(&self) -> bool {
-        let (fat, thin) = self.count_by_type();
-        // For symmetric initial conditions, the ratio fat:thin should be ≈ φ:1
-        if thin > 0 {
-            let ratio = fat as f64 / thin as f64;
-            (ratio - GoldenRatio::PHI).abs() < 1.0
-        } else {
-            true
+        if self.rhombs.is_empty() || !self.rhombs.iter().all(usable) {
+            return false;
         }
+        let (sin, cos) = (std::f64::consts::PI * 0.4).sin_cos();
+        let mut by_x: Vec<(f64, f64, RhombType)> = self
+            .rhombs
+            .iter()
+            .map(|r| (r.center.0, r.center.1, r.rhomb_type))
+            .collect();
+        by_x.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.rhombs.iter().all(|r| {
+            let (x, y) = r.center;
+            let (tx, ty) = (x * cos - y * sin, x * sin + y * cos);
+            let tol = 1e-6 * r.edge_length;
+            let first = by_x.partition_point(|c| c.0 < tx - tol);
+            by_x[first..]
+                .iter()
+                .take_while(|c| c.0 <= tx + tol)
+                .any(|c| (c.1 - ty).abs() <= tol && c.2 == r.rhomb_type)
+        })
     }
+}
+
+fn usable(r: &Rhomb) -> bool {
+    r.edge_length > 0.0
+        && [r.edge_length, r.center.0, r.center.1, r.rotation]
+            .iter()
+            .all(|v| v.abs() < 1e12)
 }
 
 #[cfg(test)]
@@ -366,20 +479,20 @@ mod tests {
     #[test]
     fn test_sun_tiling() {
         let tiling = PenroseTiling::sun(1.0);
-        assert_eq!(tiling.len(), 10);
+        assert_eq!(tiling.len(), 5);
         assert_eq!(tiling.generation, 0);
     }
 
     #[test]
     fn test_star_tiling() {
         let tiling = PenroseTiling::star(1.0);
-        assert_eq!(tiling.len(), 10);
+        assert_eq!(tiling.len(), 5);
     }
 
     #[test]
     fn test_inflation_grows() {
         let tiling = PenroseTiling::sun(1.0);
-        let inflated = tiling.inflate();
+        let inflated = tiling.inflate().unwrap();
         assert!(inflated.len() >= tiling.len());
         assert_eq!(inflated.generation, 1);
     }
@@ -387,7 +500,7 @@ mod tests {
     #[test]
     fn test_inflate_n() {
         let tiling = PenroseTiling::sun(1.0);
-        let inflated = tiling.inflate_n(3);
+        let inflated = tiling.inflate_n(3).unwrap();
         assert_eq!(inflated.generation, 3);
     }
 
@@ -401,7 +514,7 @@ mod tests {
     fn test_count_by_type_sun() {
         let tiling = PenroseTiling::sun(1.0);
         let (fat, thin) = tiling.count_by_type();
-        assert_eq!(fat, 10);
+        assert_eq!(fat, 5);
         assert_eq!(thin, 0);
     }
 
@@ -411,14 +524,6 @@ mod tests {
         let r2 = Rhomb::new(RhombType::Thin, (0.0, 0.0), 0.0, 1.0);
         // Fat and thin have different edge types, but matching arrow patterns
         assert!(!r1.edges_match(&r2)); // Different edge types → no match
-    }
-
-    #[test]
-    fn test_deflation() {
-        let rhomb = Rhomb::new(RhombType::Fat, (0.0, 0.0), 0.0, 1.0);
-        let deflated = rhomb.deflate().unwrap();
-        assert_eq!(deflated.rhomb_type, RhombType::Thin);
-        assert!((deflated.edge_length - GoldenRatio::PHI).abs() < 1e-10);
     }
 
     #[test]
@@ -435,7 +540,7 @@ mod tests {
         let tiling = PenroseTiling::sun(1.0);
         let json = serde_json::to_string(&tiling).unwrap();
         let back: PenroseTiling = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.len(), 10);
+        assert_eq!(back.len(), 5);
         assert_eq!(back.generation, 0);
     }
 }

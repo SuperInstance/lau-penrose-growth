@@ -60,17 +60,17 @@ impl LogarithmicSpiral {
 
     /// Arc length from θ₁ to θ₂.
     pub fn arc_length(&self, theta1: f64, theta2: f64) -> f64 {
-        // L = (r(θ₂) - r(θ₁)) / cos(α)
-        let r1 = self.radius(theta1);
-        let r2 = self.radius(theta2);
-        let cos_alpha = self.constant_angle().cos();
-        (r2 - r1) / cos_alpha
+        if self.b == 0.0 {
+            return (self.a * (theta2 - theta1)).abs();
+        }
+        // L = sqrt(1 + b^2) / |b| * |r(theta2) - r(theta1)|
+        let change = self.radius(theta2) - self.radius(theta1);
+        (1.0 + self.b * self.b).sqrt() * (change / self.b).abs()
     }
 
     /// Curvature at angle θ.
     pub fn curvature(&self, theta: f64) -> f64 {
-        // κ = sin(α) / r(θ)
-        self.constant_angle().sin() / self.radius(theta)
+        1.0 / (self.radius(theta).abs() * (1.0 + self.b * self.b).sqrt())
     }
 
     /// Growth factor: how much the radius increases per full turn.

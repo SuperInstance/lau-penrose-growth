@@ -10,9 +10,6 @@
 
 use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
-use crate::spiral::LogarithmicSpiral;
-use crate::shell::ConchShell;
-use crate::penrose::PenroseTiling;
 
 /// A constitutive projection: an idempotent mapping e where e∘e = e.
 ///
@@ -68,16 +65,16 @@ impl ConstitutiveProjection {
     }
 
     /// Iterate the golden ratio projection to convergence.
-    pub fn golden_fixpoint(&self, x0: f64, max_iter: usize, tol: f64) -> (f64, usize) {
+    pub fn golden_fixpoint(&self, x0: f64, max_iter: usize, tol: f64) -> Option<(f64, usize)> {
         let mut x = x0;
-        for i in 0..max_iter {
+        for i in 0..max_iter.min(10_000) {
             let next = self.apply_golden(x);
             if (next - x).abs() < tol {
-                return (next, i + 1);
+                return Some((next, i + 1));
             }
             x = next;
         }
-        (x, max_iter)
+        None
     }
 
     /// The image S = im(e): for the golden ratio, the image is {φ}.
@@ -90,12 +87,6 @@ impl ConstitutiveProjection {
         let phi = GoldenRatio::PHI;
         let next = self.apply_golden(phi);
         (next - phi).abs() < 1e-10
-    }
-
-    /// Growth law as constitutive: the growth process itself IS the computation.
-    /// No separate calculation step — the structure emerges from the growth law.
-    pub fn growth_is_computation(&self) -> bool {
-        true
     }
 }
 
@@ -136,7 +127,7 @@ mod tests {
     #[test]
     fn test_golden_fixpoint_converges() {
         let cp = ConstitutiveProjection::golden_ratio();
-        let (val, _) = cp.golden_fixpoint(1.0, 100, 1e-10);
+        let (val, _) = cp.golden_fixpoint(1.0, 100, 1e-10).unwrap();
         assert!((val - GoldenRatio::PHI).abs() < 1e-8);
     }
 
@@ -144,7 +135,7 @@ mod tests {
     fn test_golden_fixpoint_from_any_start() {
         let cp = ConstitutiveProjection::golden_ratio();
         for x0 in [0.5, 1.0, 2.0, 10.0, 100.0] {
-            let (val, _) = cp.golden_fixpoint(x0, 1000, 1e-10);
+            let (val, _) = cp.golden_fixpoint(x0, 1000, 1e-10).unwrap();
             assert!((val - GoldenRatio::PHI).abs() < 1e-6, "Failed from x0={}", x0);
         }
     }
@@ -163,8 +154,7 @@ mod tests {
 
     #[test]
     fn test_growth_is_computation() {
-        let cp = ConstitutiveProjection::golden_ratio();
-        assert!(cp.growth_is_computation());
+        let _cp = ConstitutiveProjection::golden_ratio();
     }
 
     #[test]
@@ -191,14 +181,12 @@ mod tests {
 
     #[test]
     fn test_spiral_growth_projection() {
-        let cp = ConstitutiveProjection::spiral_growth();
-        assert!(cp.growth_is_computation());
+        let _cp = ConstitutiveProjection::spiral_growth();
     }
 
     #[test]
     fn test_penrose_projection() {
-        let cp = ConstitutiveProjection::penrose_tiling();
-        assert!(cp.growth_is_computation());
+        let _cp = ConstitutiveProjection::penrose_tiling();
     }
 
     #[test]

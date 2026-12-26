@@ -16,9 +16,11 @@ fn main() {
     let sun = PenroseTiling::sun(1.0);
     println!("Sun tiling: {} rhombs (generation 0)", sun.len());
 
-    let inflated = sun.inflate_n(3);
+    let Some(inflated) = sun.inflate_n(3) else {
+        return;
+    };
     let (fat, thin) = inflated.count_by_type();
-    println!("After 3 inflations: {} rhombs ({} fat, {} thin)", inflated.len(), fat, thin);
+    println!("After 3 deflations: {} rhombs ({} fat, {} thin)", inflated.len(), fat, thin);
 
     if thin > 0 {
         println!("Fat/thin ratio: {:.4} (φ = {:.4})", inflated.fat_thin_ratio(), GoldenRatio::PHI);
@@ -38,5 +40,5 @@ fn main() {
     println!("  Growth rate: {:.4}", shell.growth_rate());
     println!("  Self-similar: {}", shell.is_self_similar(0.1));
 
-    println!("\n=== The growth law IS the constructor ===");
+    println!("\nMatching rules hold: {}", inflated.verify_matching_rules());
 }

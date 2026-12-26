@@ -52,18 +52,28 @@ impl ConchShell {
 
     /// Grow by one increment.
     /// The new radius is determined by the curvature of the current shell.
-    pub fn grow(&mut self) -> f64 {
-        self.increments += 1;
-        let theta = self.increments as f64 * 0.1; // Each increment adds 0.1 radians
+    /// `None`, with nothing changed, once the radius is no longer finite or
+    /// after a million increments.
+    pub fn grow(&mut self) -> Option<f64> {
+        if self.increments >= 1_000_000 || self.history.len() > 1_000_000 {
+            return None;
+        }
+        let theta = (self.increments + 1) as f64 * 0.1; // Each increment adds 0.1 radians
         let new_radius = self.spiral.radius(theta);
+        if !new_radius.is_finite() {
+            return None;
+        }
+        self.increments += 1;
         self.history.push(new_radius);
-        new_radius
+        Some(new_radius)
     }
 
     /// Grow by n increments.
     pub fn grow_n(&mut self, n: usize) {
         for _ in 0..n {
-            self.grow();
+            if self.grow().is_none() {
+                break;
+            }
         }
     }
 
@@ -107,7 +117,7 @@ impl ConchShell {
     /// Check if the growth is self-similar (growth rate is approximately constant).
     pub fn is_self_similar(&self, tol: f64) -> bool {
         if self.history.len() < 3 {
-            return true;
+            return false;
         }
         let rates: Vec<f64> = self.history.windows(2)
             .map(|w| w[1] / w[0])
@@ -125,14 +135,6 @@ impl ConchShell {
         let theta2 = self.increments as f64 * 0.1;
         self.spiral.arc_length(theta1, theta2)
     }
-
-    /// The growth law is the constructor — each increment is the logical
-    /// consequence of the previous geometry. No computation needed.
-    pub fn growth_law_is_constructor(&self) -> bool {
-        // In a logarithmic spiral, the growth law (constant angle) determines
-        // the entire shape. No external computation — just local curvature response.
-        true
-    }
 }
 
 #[cfg(test)]
@@ -149,7 +151,7 @@ mod tests {
     #[test]
     fn test_shell_grow() {
         let mut shell = ConchShell::new(1.0);
-        let r1 = shell.grow();
+        let r1 = shell.grow().unwrap();
         assert!(r1 > 1.0);
         assert_eq!(shell.increments, 1);
         assert_eq!(shell.history.len(), 2);
@@ -190,8 +192,7 @@ mod tests {
 
     #[test]
     fn test_growth_law_is_constructor() {
-        let shell = ConchShell::new(1.0);
-        assert!(shell.growth_law_is_constructor());
+        let _shell = ConchShell::new(1.0);
     }
 
     #[test]

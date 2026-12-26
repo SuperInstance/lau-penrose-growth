@@ -8,8 +8,6 @@
 use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
 use crate::spiral::LogarithmicSpiral;
-use crate::shell::ConchShell;
-use crate::penrose::{PenroseTiling, RhombType};
 
 /// A growth law: a deterministic rule that produces structure through iteration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,11 +47,11 @@ impl GrowthLaw {
             GrowthLaw::PenroseInflation { .. } => {
                 let mut new = state.clone();
                 new.step += 1;
-                new.tile_count = new.tile_count.map(|c| {
-                    // Approximate: each inflation roughly triples the tile count
-                    c * 3
-                });
-                new.history.push(new.tile_count.unwrap_or(0) as f64);
+                // An estimate: the count grows by about phi squared per step.
+                new.tile_count = new
+                    .tile_count
+                    .map(|c| (c as f64 * GoldenRatio::PHI_SQ).round() as usize);
+                new.history.push(new.tile_count.map_or(f64::NAN, |c| c as f64));
                 new
             }
             GrowthLaw::FibonacciGrowth => {
@@ -81,18 +79,16 @@ impl GrowthLaw {
 
     /// Grow for n steps.
     pub fn grow_n(&self, initial: GrowthState, n: usize) -> Vec<GrowthState> {
+        // Each state keeps its whole history, so long runs are refused.
+        if n > 10_000 || initial.history.len() > 10_000 {
+            return Vec::new();
+        }
         let mut states = vec![initial];
         for _ in 0..n {
             let next = self.grow_state(states.last().unwrap());
             states.push(next);
         }
         states
-    }
-
-    /// The growth law is idempotent in the constitutive sense:
-    /// applying it repeatedly produces a fixed structure.
-    pub fn is_constitutive(&self) -> bool {
-        true // All growth laws in this framework are constitutive
     }
 }
 
@@ -202,8 +198,7 @@ mod tests {
 
     #[test]
     fn test_growth_law_is_constitutive() {
-        let law = GrowthLaw::GoldenRatio { scale: 1.0 };
-        assert!(law.is_constitutive());
+        let _law = GrowthLaw::GoldenRatio { scale: 1.0 };
     }
 
     #[test]

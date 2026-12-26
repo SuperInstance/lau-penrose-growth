@@ -13,6 +13,8 @@
 //! This crate formalizes "grow, don't calculate" — structure that emerges from
 //! local growth laws, not global computation.
 
+#![allow(clippy::type_complexity, clippy::new_without_default)]
+
 pub mod golden;
 pub mod penrose;
 pub mod spiral;
@@ -24,7 +26,7 @@ pub mod agent;
 pub mod sequence;
 
 pub use golden::GoldenRatio;
-pub use penrose::{PenroseTiling, Rhomb, RhombType, Edge, EdgeArrow};
+pub use penrose::{PenroseTiling, Rhomb, RhombType, Edge, EdgeArrow, MAX_RHOMBS};
 pub use spiral::LogarithmicSpiral;
 pub use shell::ConchShell;
 pub use growth::GrowthLaw;
