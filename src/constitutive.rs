@@ -8,8 +8,8 @@
 //! This module formalizes the connection between growth-based structure
 //! and constitutive computation.
 
-use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
+use serde::{Deserialize, Serialize};
 
 /// A constitutive projection: an idempotent mapping e where e∘e = e.
 ///
@@ -136,7 +136,11 @@ mod tests {
         let cp = ConstitutiveProjection::golden_ratio();
         for x0 in [0.5, 1.0, 2.0, 10.0, 100.0] {
             let (val, _) = cp.golden_fixpoint(x0, 1000, 1e-10).unwrap();
-            assert!((val - GoldenRatio::PHI).abs() < 1e-6, "Failed from x0={}", x0);
+            assert!(
+                (val - GoldenRatio::PHI).abs() < 1e-6,
+                "Failed from x0={}",
+                x0
+            );
         }
     }
 
@@ -160,7 +164,7 @@ mod tests {
     #[test]
     fn test_idempotent_at_fixpoint() {
         let cp = ConstitutiveProjection::golden_ratio();
-        assert!(cp.verify_idempotent_at_fixpoint(GoldenRatio::PHI, |x| 1.0 + 1.0/x, 1e-10));
+        assert!(cp.verify_idempotent_at_fixpoint(GoldenRatio::PHI, |x| 1.0 + 1.0 / x, 1e-10));
     }
 
     #[test]

@@ -4,9 +4,9 @@
 //! An agent's capability set grows like a conch shell: each new skill
 //! is the logical consequence of the existing skill geometry.
 
-use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
 use crate::spiral::LogarithmicSpiral;
+use serde::{Deserialize, Serialize};
 
 /// An agent's skill, positioned in capability space.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -21,7 +21,11 @@ pub struct Skill {
 
 impl Skill {
     pub fn new(name: &str, position: (f64, f64), level: f64) -> Self {
-        Self { name: name.into(), position, level }
+        Self {
+            name: name.into(),
+            position,
+            level,
+        }
     }
 
     /// Distance to another skill in capability space.
@@ -76,14 +80,17 @@ impl AgentShell {
 
     /// The shell radius: distance from origin to the outermost skill.
     pub fn shell_radius(&self) -> f64 {
-        self.skills.iter()
+        self.skills
+            .iter()
             .map(|s| s.position.0.hypot(s.position.1))
             .fold(0.0_f64, f64::max)
     }
 
     /// Average skill level.
     pub fn average_level(&self) -> f64 {
-        if self.skills.is_empty() { return f64::NAN; }
+        if self.skills.is_empty() {
+            return f64::NAN;
+        }
         self.skills.iter().map(|s| s.level).sum::<f64>() / self.skills.len() as f64
     }
 
@@ -112,9 +119,13 @@ impl AgentShell {
 
     /// Capability density: skills per unit area.
     pub fn capability_density(&self) -> f64 {
-        if self.skills.len() < 2 { return f64::NAN; }
+        if self.skills.len() < 2 {
+            return f64::NAN;
+        }
         let area = std::f64::consts::PI * self.shell_radius().powi(2);
-        if area == 0.0 { return f64::NAN; }
+        if area == 0.0 {
+            return f64::NAN;
+        }
         self.skills.len() as f64 / area
     }
 

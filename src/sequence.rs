@@ -4,8 +4,8 @@
 //! by local rules. The Fibonacci word is the simplest example: a substitution
 //! sequence 0→01, 1→0 that produces the golden ratio in its character frequencies.
 
-use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
+use serde::{Deserialize, Serialize};
 
 /// Longest word or interval list built.
 pub const MAX_WORD: usize = 10_000_000;
@@ -51,19 +51,27 @@ pub struct FibonacciSequence {
 impl FibonacciSequence {
     /// Create the initial Fibonacci word "0".
     pub fn new() -> Self {
-        Self { word: vec![0], generation: 0 }
+        Self {
+            word: vec![0],
+            generation: 0,
+        }
     }
 
     /// Apply one substitution step: 0→01, 1→0.
     pub fn substitute(&self) -> Self {
-        let new_word: Vec<u8> = self.word.iter().flat_map(|&c| {
-            match c {
+        let new_word: Vec<u8> = self
+            .word
+            .iter()
+            .flat_map(|&c| match c {
                 0 => vec![0, 1],
                 1 => vec![0],
                 _ => vec![c],
-            }
-        }).collect();
-        Self { word: new_word, generation: self.generation + 1 }
+            })
+            .collect();
+        Self {
+            word: new_word,
+            generation: self.generation + 1,
+        }
     }
 
     /// Apply n substitution steps.
@@ -93,7 +101,9 @@ impl FibonacciSequence {
     /// Ratio of 0s to 1s should approach φ.
     pub fn ratio(&self) -> f64 {
         let (zeros, ones) = self.counts();
-        if ones == 0 { return f64::INFINITY; }
+        if ones == 0 {
+            return f64::INFINITY;
+        }
         zeros as f64 / ones as f64
     }
 
@@ -150,9 +160,16 @@ impl PenroseSequence {
         let mut intervals = vec![true]; // Start with L
 
         for _ in 0..n_substitutions {
-            intervals = intervals.iter().flat_map(|&is_long| {
-                if is_long { vec![true, false] } else { vec![true] }
-            }).collect();
+            intervals = intervals
+                .iter()
+                .flat_map(|&is_long| {
+                    if is_long {
+                        vec![true, false]
+                    } else {
+                        vec![true]
+                    }
+                })
+                .collect();
         }
 
         Some(Self {
@@ -164,7 +181,8 @@ impl PenroseSequence {
 
     /// Total length of the sequence.
     pub fn total_length(&self) -> f64 {
-        self.intervals.iter()
+        self.intervals
+            .iter()
             .map(|&is_long| if is_long { self.long } else { self.short })
             .sum()
     }
@@ -179,7 +197,9 @@ impl PenroseSequence {
     /// Ratio of long to short intervals should approach φ.
     pub fn ratio(&self) -> f64 {
         let (longs, shorts) = self.counts();
-        if shorts == 0 { return f64::INFINITY; }
+        if shorts == 0 {
+            return f64::INFINITY;
+        }
         longs as f64 / shorts as f64
     }
 

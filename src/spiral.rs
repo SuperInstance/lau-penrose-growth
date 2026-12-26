@@ -5,8 +5,8 @@
 //! curvature of what's already there — growth by geometric consequence, not
 //! calculation.
 
-use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
+use serde::{Deserialize, Serialize};
 
 /// A logarithmic (equiangular) spiral.
 ///
@@ -95,7 +95,10 @@ impl LogarithmicSpiral {
     pub fn mandelbrot_zoom(&self, zoom_factor: f64) -> Self {
         // Zooming by factor f is equivalent to shifting θ by ln(f)/b
         let a_new = self.a * zoom_factor;
-        Self { a: a_new, b: self.b }
+        Self {
+            a: a_new,
+            b: self.b,
+        }
     }
 
     /// Conch self-similarity: the spatial geometry records temporal growth.

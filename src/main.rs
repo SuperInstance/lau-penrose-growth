@@ -2,7 +2,7 @@
 //!
 //! Demonstrates the principle: grow, don't calculate.
 
-use lau_penrose_growth::{GoldenRatio, PenroseTiling, LogarithmicSpiral, ConchShell};
+use lau_penrose_growth::{ConchShell, GoldenRatio, LogarithmicSpiral, PenroseTiling};
 
 fn main() {
     println!("=== Grow, Don't Calculate ===\n");
@@ -20,16 +20,28 @@ fn main() {
         return;
     };
     let (fat, thin) = inflated.count_by_type();
-    println!("After 3 deflations: {} rhombs ({} fat, {} thin)", inflated.len(), fat, thin);
+    println!(
+        "After 3 deflations: {} rhombs ({} fat, {} thin)",
+        inflated.len(),
+        fat,
+        thin
+    );
 
     if thin > 0 {
-        println!("Fat/thin ratio: {:.4} (φ = {:.4})", inflated.fat_thin_ratio(), GoldenRatio::PHI);
+        println!(
+            "Fat/thin ratio: {:.4} (φ = {:.4})",
+            inflated.fat_thin_ratio(),
+            GoldenRatio::PHI
+        );
     }
     println!();
 
     // Golden spiral
     let spiral = LogarithmicSpiral::golden(1.0);
-    println!("Golden spiral: angle = {:.4}°", spiral.constant_angle().to_degrees());
+    println!(
+        "Golden spiral: angle = {:.4}°",
+        spiral.constant_angle().to_degrees()
+    );
     println!("Growth per turn: {:.4}×\n", spiral.growth_per_turn());
 
     // Shell growth
@@ -40,5 +52,8 @@ fn main() {
     println!("  Growth rate: {:.4}", shell.growth_rate());
     println!("  Self-similar: {}", shell.is_self_similar(0.1));
 
-    println!("\nMatching rules hold: {}", inflated.verify_matching_rules());
+    println!(
+        "\nMatching rules hold: {}",
+        inflated.verify_matching_rules()
+    );
 }

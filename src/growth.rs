@@ -5,9 +5,9 @@
 //! (golden ratio, constant-angle spiral, Penrose matching rules) determines
 //! the grown structure.
 
-use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
 use crate::spiral::LogarithmicSpiral;
+use serde::{Deserialize, Serialize};
 
 /// A growth law: a deterministic rule that produces structure through iteration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -51,7 +51,8 @@ impl GrowthLaw {
                 new.tile_count = new
                     .tile_count
                     .map(|c| (c as f64 * GoldenRatio::PHI_SQ).round() as usize);
-                new.history.push(new.tile_count.map_or(f64::NAN, |c| c as f64));
+                new.history
+                    .push(new.tile_count.map_or(f64::NAN, |c| c as f64));
                 new
             }
             GrowthLaw::FibonacciGrowth => {
@@ -66,7 +67,10 @@ impl GrowthLaw {
                 new.history.push(new.value);
                 new
             }
-            GrowthLaw::ShellGrowth { initial_radius, d_theta } => {
+            GrowthLaw::ShellGrowth {
+                initial_radius,
+                d_theta,
+            } => {
                 let spiral = LogarithmicSpiral::golden(*initial_radius);
                 let mut new = state.clone();
                 new.step += 1;
@@ -190,7 +194,10 @@ mod tests {
 
     #[test]
     fn test_shell_growth_law() {
-        let law = GrowthLaw::ShellGrowth { initial_radius: 1.0, d_theta: 0.1 };
+        let law = GrowthLaw::ShellGrowth {
+            initial_radius: 1.0,
+            d_theta: 0.1,
+        };
         let state = GrowthState::new(1.0);
         let grown = law.grow_n(state, 10);
         assert_eq!(grown.len(), 11);

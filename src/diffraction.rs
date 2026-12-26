@@ -4,8 +4,8 @@
 //! despite being aperiodic. This is the hallmark of quasicrystals:
 //! long-range order without periodicity.
 
-use serde::{Serialize, Deserialize};
 use crate::penrose::PenroseTiling;
+use serde::{Deserialize, Serialize};
 
 /// A diffraction pattern computed from a Penrose tiling.
 #[derive(Debug, Clone, Serialize, Deserialize)]

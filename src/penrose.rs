@@ -5,8 +5,8 @@
 //! the entire global structure. Inflation/deflation transforms the tiling into
 //! a coarser or finer version of itself at φ scale.
 
-use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Largest patch `inflate` will build.
@@ -34,7 +34,11 @@ pub struct Edge {
 
 impl Edge {
     pub fn new(length: f64, arrow: EdgeArrow, edge_type: u8) -> Self {
-        Self { length, arrow, edge_type }
+        Self {
+            length,
+            arrow,
+            edge_type,
+        }
     }
 
     /// Two edges match if they have the same type and opposite arrows.
@@ -56,8 +60,8 @@ impl RhombType {
     /// The acute angle of this rhomb type in radians.
     pub fn acute_angle(&self) -> f64 {
         match self {
-            RhombType::Fat => std::f64::consts::PI * 2.0 / 5.0,    // 72°
-            RhombType::Thin => std::f64::consts::PI / 5.0,          // 36°
+            RhombType::Fat => std::f64::consts::PI * 2.0 / 5.0, // 72°
+            RhombType::Thin => std::f64::consts::PI / 5.0,      // 36°
         }
     }
 
@@ -96,7 +100,13 @@ impl Rhomb {
     /// Create a new rhomb at origin with given type and edge length.
     pub fn new(rhomb_type: RhombType, center: (f64, f64), rotation: f64, edge_length: f64) -> Self {
         let edges = Self::make_edges(rhomb_type, edge_length);
-        Self { rhomb_type, center, rotation, edge_length, edges }
+        Self {
+            rhomb_type,
+            center,
+            rotation,
+            edge_length,
+            edges,
+        }
     }
 
     /// Edge marks in the order of `vertices()`. Type 1 is the single arrow,
@@ -333,7 +343,11 @@ impl PenroseTiling {
         if self.rhombs.is_empty() || !self.rhombs.iter().all(usable) {
             return false;
         }
-        let size = 0.1 * self.rhombs.iter().fold(f64::INFINITY, |m, r| m.min(r.edge_length));
+        let size = 0.1
+            * self
+                .rhombs
+                .iter()
+                .fold(f64::INFINITY, |m, r| m.min(r.edge_length));
         let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
         // (start, end, mark, how many rhombs use it)
         let mut edges: Vec<((f64, f64), (f64, f64), Edge, u8)> = Vec::new();

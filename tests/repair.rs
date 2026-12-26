@@ -22,7 +22,10 @@ fn deflated_patches_cover_without_overlap() {
         for _ in 0..4 {
             let mut seed = 7;
             for _ in 0..400 {
-                let (a, r) = (random(&mut seed) * std::f64::consts::TAU, random(&mut seed).sqrt() * 0.7);
+                let (a, r) = (
+                    random(&mut seed) * std::f64::consts::TAU,
+                    random(&mut seed).sqrt() * 0.7,
+                );
                 let p = (r * a.cos(), r * a.sin());
                 let n = t.rhombs.iter().filter(|x| inside(x, p)).count();
                 assert_eq!(n, 1, "generation {} point {p:?}", t.generation);
@@ -37,7 +40,11 @@ fn deflated_patches_cover_without_overlap() {
 #[test]
 fn fat_to_thin_approaches_phi() {
     let t = PenroseTiling::sun(1.0).inflate_n(8).unwrap();
-    assert!((t.fat_thin_ratio() - 1.618).abs() < 0.05, "{}", t.fat_thin_ratio());
+    assert!(
+        (t.fat_thin_ratio() - 1.618).abs() < 0.05,
+        "{}",
+        t.fat_thin_ratio()
+    );
 }
 
 #[test]

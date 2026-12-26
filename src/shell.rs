@@ -9,9 +9,9 @@
 //! temporal sequence of growth — spatial recording of temporal dynamics
 //! (Mandelbrot's insight).
 
-use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
 use crate::spiral::LogarithmicSpiral;
+use serde::{Deserialize, Serialize};
 
 /// A growing conch shell.
 ///
@@ -43,7 +43,10 @@ impl ConchShell {
     /// Create with a specific growth rate.
     pub fn with_growth_rate(initial_radius: f64, b: f64) -> Self {
         Self {
-            spiral: LogarithmicSpiral { a: initial_radius, b },
+            spiral: LogarithmicSpiral {
+                a: initial_radius,
+                b,
+            },
             increments: 0,
             history: vec![initial_radius],
             aperture_ratio: GoldenRatio::PHI_INV,
@@ -119,9 +122,7 @@ impl ConchShell {
         if self.history.len() < 3 {
             return false;
         }
-        let rates: Vec<f64> = self.history.windows(2)
-            .map(|w| w[1] / w[0])
-            .collect();
+        let rates: Vec<f64> = self.history.windows(2).map(|w| w[1] / w[0]).collect();
         let mean = rates.iter().sum::<f64>() / rates.len() as f64;
         rates.iter().all(|&r| (r - mean).abs() < tol)
     }

@@ -7,7 +7,7 @@
 //! approximation. This means a growth process governed by φ produces the most
 //! uniform spatial coverage without periodic repetition.
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// The golden ratio φ and related constants/functions.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
