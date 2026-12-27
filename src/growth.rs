@@ -8,8 +8,6 @@
 use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
 use crate::spiral::LogarithmicSpiral;
-use crate::shell::ConchShell;
-use crate::penrose::{PenroseTiling, RhombType};
 
 /// A growth law: a deterministic rule that produces structure through iteration.
 #[derive(Debug, Clone, Serialize, Deserialize)]

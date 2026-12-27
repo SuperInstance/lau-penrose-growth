@@ -15,7 +15,7 @@ pub struct GoldenRatio;
 
 impl GoldenRatio {
     /// φ = (1 + √5) / 2 ≈ 1.6180339887...
-    pub const PHI: f64 = 1.6180339887498948482;
+    pub const PHI: f64 = std::f64::consts::GOLDEN_RATIO;
 
     /// 1/φ = φ - 1 ≈ 0.6180339887...
     pub const PHI_INV: f64 = Self::PHI - 1.0;
@@ -41,7 +41,7 @@ impl GoldenRatio {
         if coeffs.is_empty() {
             return (1, 1);
         }
-        let mut num = coeffs[0] as u64;
+        let mut num = coeffs[0];
         let mut den = 1u64;
         let mut prev_num = 1u64;
         let mut prev_den = 0u64;

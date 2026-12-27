@@ -10,9 +10,6 @@
 
 use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
-use crate::spiral::LogarithmicSpiral;
-use crate::shell::ConchShell;
-use crate::penrose::PenroseTiling;
 
 /// A constitutive projection: an idempotent mapping e where e∘e = e.
 ///
