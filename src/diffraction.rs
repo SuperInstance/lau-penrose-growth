@@ -6,7 +6,6 @@
 
 use serde::{Serialize, Deserialize};
 use crate::penrose::PenroseTiling;
-use crate::golden::GoldenRatio;
 
 /// A diffraction pattern computed from a Penrose tiling.
 #[derive(Debug, Clone, Serialize, Deserialize)]

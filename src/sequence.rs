@@ -25,6 +25,17 @@ pub struct FibonacciSequence {
     pub generation: u32,
 }
 
+impl Default for FibonacciSequence {
+    /// Create the initial Fibonacci word "0".
+    ///
+    /// `FibonacciSequence::new()` is the canonical constructor; this
+    /// implementation exists so `FibonacciSequence::default()` yields the
+    /// same value.
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl FibonacciSequence {
     /// Create the initial Fibonacci word "0".
     pub fn new() -> Self {
@@ -85,7 +96,7 @@ impl FibonacciSequence {
     pub fn is_aperiodic(&self) -> bool {
         if self.word.len() < 4 { return true; }
         for period in 1..self.word.len() / 2 {
-            if self.word.len() % period == 0 {
+            if self.word.len().is_multiple_of(period) {
                 let mut periodic = true;
                 for i in period..self.word.len() {
                     if self.word[i] != self.word[i % period] {
@@ -167,7 +178,7 @@ impl PenroseSequence {
     pub fn is_aperiodic(&self) -> bool {
         if self.intervals.len() < 4 { return true; }
         for period in 1..self.intervals.len() / 2 {
-            if self.intervals.len() % period == 0 {
+            if self.intervals.len().is_multiple_of(period) {
                 let mut periodic = true;
                 for i in period..self.intervals.len() {
                     if self.intervals[i] != self.intervals[i % period] {
