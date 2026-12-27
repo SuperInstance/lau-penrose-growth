@@ -48,6 +48,13 @@ pub struct FibonacciSequence {
     pub generation: u32,
 }
 
+impl Default for FibonacciSequence {
+    /// The same as `FibonacciSequence::new()`: the word "0".
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl FibonacciSequence {
     /// Create the initial Fibonacci word "0".
     pub fn new() -> Self {
