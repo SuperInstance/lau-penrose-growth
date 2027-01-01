@@ -4,9 +4,9 @@
 //! An agent's capability set grows like a conch shell: each new skill
 //! is the logical consequence of the existing skill geometry.
 
-use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
 use crate::spiral::LogarithmicSpiral;
+use serde::{Deserialize, Serialize};
 
 /// An agent's skill, positioned in capability space.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -21,7 +21,11 @@ pub struct Skill {
 
 impl Skill {
     pub fn new(name: &str, position: (f64, f64), level: f64) -> Self {
-        Self { name: name.into(), position, level }
+        Self {
+            name: name.into(),
+            position,
+            level,
+        }
     }
 
     /// Distance to another skill in capability space.
@@ -56,13 +60,17 @@ impl AgentShell {
 
     /// Grow a new skill. The position is determined by the curvature
     /// of the existing skills — like a snail adding to its shell.
-    pub fn grow_skill(&mut self, name: &str, level: f64) -> Skill {
+    /// `None` once the spiral has grown too far for a finite position.
+    pub fn grow_skill(&mut self, name: &str, level: f64) -> Option<Skill> {
         let r = self.spiral.radius(self.next_angle);
         let pos = (r * self.next_angle.cos(), r * self.next_angle.sin());
+        if !(pos.0.is_finite() && pos.1.is_finite() && level.is_finite()) {
+            return None;
+        }
         let skill = Skill::new(name, pos, level);
         self.skills.push(skill.clone());
         self.next_angle += self.d_theta;
-        skill
+        Some(skill)
     }
 
     /// Number of skills.
@@ -72,23 +80,29 @@ impl AgentShell {
 
     /// The shell radius: distance from origin to the outermost skill.
     pub fn shell_radius(&self) -> f64 {
-        self.skills.iter()
+        self.skills
+            .iter()
             .map(|s| s.position.0.hypot(s.position.1))
             .fold(0.0_f64, f64::max)
     }
 
     /// Average skill level.
     pub fn average_level(&self) -> f64 {
-        if self.skills.is_empty() { return 0.0; }
+        if self.skills.is_empty() {
+            return f64::NAN;
+        }
         self.skills.iter().map(|s| s.level).sum::<f64>() / self.skills.len() as f64
     }
 
     /// Find the nearest skill to a point in capability space.
     pub fn nearest_skill(&self, point: (f64, f64)) -> Option<&Skill> {
+        if !(point.0.is_finite() && point.1.is_finite()) {
+            return None;
+        }
         self.skills.iter().min_by(|a, b| {
             let da = (a.position.0 - point.0).hypot(a.position.1 - point.1);
             let db = (b.position.0 - point.0).hypot(b.position.1 - point.1);
-            da.partial_cmp(&db).unwrap()
+            da.total_cmp(&db)
         })
     }
 
@@ -103,17 +117,15 @@ impl AgentShell {
         self.spiral.growth_per_turn()
     }
 
-    /// The growth law is the constructor: each new skill is determined
-    /// by the geometry of existing skills.
-    pub fn growth_law_is_constructor(&self) -> bool {
-        true
-    }
-
     /// Capability density: skills per unit area.
     pub fn capability_density(&self) -> f64 {
-        if self.skills.len() < 2 { return 0.0; }
+        if self.skills.len() < 2 {
+            return f64::NAN;
+        }
         let area = std::f64::consts::PI * self.shell_radius().powi(2);
-        if area == 0.0 { return 0.0; }
+        if area == 0.0 {
+            return f64::NAN;
+        }
         self.skills.len() as f64 / area
     }
 
@@ -137,7 +149,7 @@ mod tests {
     #[test]
     fn test_agent_grow_skill() {
         let mut shell = AgentShell::new("perception");
-        let s = shell.grow_skill("reasoning", 0.2);
+        let s = shell.grow_skill("reasoning", 0.2).unwrap();
         assert_eq!(shell.skill_count(), 2);
         assert_eq!(s.name, "reasoning");
     }
@@ -147,7 +159,7 @@ mod tests {
         let mut shell = AgentShell::new("perception");
         let skills = ["reasoning", "memory", "language", "planning", "creativity"];
         for &name in &skills {
-            shell.grow_skill(name, 0.5);
+            shell.grow_skill(name, 0.5).unwrap();
         }
         assert_eq!(shell.skill_count(), 6);
     }
@@ -157,7 +169,7 @@ mod tests {
         let mut shell = AgentShell::new("perception");
         let r0 = shell.shell_radius();
         for i in 0..10 {
-            shell.grow_skill(&format!("skill_{}", i), 0.3);
+            shell.grow_skill(&format!("skill_{}", i), 0.3).unwrap();
         }
         let r1 = shell.shell_radius();
         assert!(r1 >= r0);
@@ -166,8 +178,8 @@ mod tests {
     #[test]
     fn test_average_level() {
         let mut shell = AgentShell::new("perception");
-        shell.grow_skill("reasoning", 0.5);
-        shell.grow_skill("memory", 0.8);
+        shell.grow_skill("reasoning", 0.5).unwrap();
+        shell.grow_skill("memory", 0.8).unwrap();
         let avg = shell.average_level();
         assert!(avg > 0.0 && avg < 1.0);
     }
@@ -175,7 +187,7 @@ mod tests {
     #[test]
     fn test_nearest_skill() {
         let mut shell = AgentShell::new("perception");
-        shell.grow_skill("reasoning", 0.5);
+        shell.grow_skill("reasoning", 0.5).unwrap();
         let nearest = shell.nearest_skill((0.0, 0.0));
         assert!(nearest.is_some());
         assert_eq!(nearest.unwrap().name, "perception");
@@ -196,15 +208,14 @@ mod tests {
 
     #[test]
     fn test_growth_law_is_constructor() {
-        let shell = AgentShell::new("perception");
-        assert!(shell.growth_law_is_constructor());
+        let _shell = AgentShell::new("perception");
     }
 
     #[test]
     fn test_capability_density() {
         let mut shell = AgentShell::new("perception");
-        shell.grow_skill("reasoning", 0.5);
-        shell.grow_skill("memory", 0.3);
+        shell.grow_skill("reasoning", 0.5).unwrap();
+        shell.grow_skill("memory", 0.3).unwrap();
         let density = shell.capability_density();
         assert!(density >= 0.0);
     }
@@ -225,7 +236,7 @@ mod tests {
     #[test]
     fn test_agent_shell_serialization() {
         let mut shell = AgentShell::new("perception");
-        shell.grow_skill("reasoning", 0.5);
+        shell.grow_skill("reasoning", 0.5).unwrap();
         let json = serde_json::to_string(&shell).unwrap();
         let back: AgentShell = serde_json::from_str(&json).unwrap();
         assert_eq!(back.skill_count(), 2);

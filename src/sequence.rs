@@ -4,8 +4,31 @@
 //! by local rules. The Fibonacci word is the simplest example: a substitution
 //! sequence 0→01, 1→0 that produces the golden ratio in its character frequencies.
 
-use serde::{Serialize, Deserialize};
 use crate::golden::GoldenRatio;
+use serde::{Deserialize, Serialize};
+
+/// Longest word or interval list built.
+pub const MAX_WORD: usize = 10_000_000;
+
+/// No period short enough to repeat twice in full.
+fn no_repeating_period<T: PartialEq>(w: &[T]) -> bool {
+    if w.is_empty() {
+        return false;
+    }
+    // Longest proper prefix that is also a suffix (Knuth-Morris-Pratt).
+    let mut border = vec![0usize; w.len()];
+    let mut k = 0;
+    for i in 1..w.len() {
+        while k > 0 && w[i] != w[k] {
+            k = border[k - 1];
+        }
+        if w[i] == w[k] {
+            k += 1;
+        }
+        border[i] = k;
+    }
+    2 * (w.len() - k) > w.len()
+}
 
 /// The Fibonacci word: an infinite aperiodic sequence over {0, 1}.
 ///
@@ -26,11 +49,7 @@ pub struct FibonacciSequence {
 }
 
 impl Default for FibonacciSequence {
-    /// Create the initial Fibonacci word "0".
-    ///
-    /// `FibonacciSequence::new()` is the canonical constructor; this
-    /// implementation exists so `FibonacciSequence::default()` yields the
-    /// same value.
+    /// The same as `FibonacciSequence::new()`: the word "0".
     fn default() -> Self {
         Self::new()
     }
@@ -39,28 +58,44 @@ impl Default for FibonacciSequence {
 impl FibonacciSequence {
     /// Create the initial Fibonacci word "0".
     pub fn new() -> Self {
-        Self { word: vec![0], generation: 0 }
+        Self {
+            word: vec![0],
+            generation: 0,
+        }
     }
 
     /// Apply one substitution step: 0→01, 1→0.
     pub fn substitute(&self) -> Self {
-        let new_word: Vec<u8> = self.word.iter().flat_map(|&c| {
-            match c {
+        let new_word: Vec<u8> = self
+            .word
+            .iter()
+            .flat_map(|&c| match c {
                 0 => vec![0, 1],
                 1 => vec![0],
-                _ => vec![],
-            }
-        }).collect();
-        Self { word: new_word, generation: self.generation + 1 }
+                _ => vec![c],
+            })
+            .collect();
+        Self {
+            word: new_word,
+            generation: self.generation + 1,
+        }
     }
 
     /// Apply n substitution steps.
-    pub fn substitute_n(&self, n: u32) -> Self {
+    /// `None` if the word would pass `MAX_WORD`.
+    pub fn substitute_n(&self, n: u32) -> Option<Self> {
+        // Every word of 0s grows, so at most about 35 steps can fit.
+        if n > 100 {
+            return None;
+        }
         let mut seq = self.clone();
         for _ in 0..n {
+            if seq.word.len() > MAX_WORD / 2 {
+                return None;
+            }
             seq = seq.substitute();
         }
-        seq
+        Some(seq)
     }
 
     /// Count occurrences of 0 and 1.
@@ -73,7 +108,9 @@ impl FibonacciSequence {
     /// Ratio of 0s to 1s should approach φ.
     pub fn ratio(&self) -> f64 {
         let (zeros, ones) = self.counts();
-        if ones == 0 { return f64::INFINITY; }
+        if ones == 0 {
+            return f64::INFINITY;
+        }
         zeros as f64 / ones as f64
     }
 
@@ -88,28 +125,18 @@ impl FibonacciSequence {
 
     /// Check if the word contains a specific pattern.
     pub fn contains(&self, pattern: &[u8]) -> bool {
-        if pattern.len() > self.word.len() { return false; }
+        if pattern.is_empty() {
+            return true;
+        }
+        if pattern.len() > self.word.len() {
+            return false;
+        }
         self.word.windows(pattern.len()).any(|w| w == pattern)
     }
 
     /// Verify aperiodicity: the word should not have a period less than its length.
     pub fn is_aperiodic(&self) -> bool {
-        if self.word.len() < 4 { return true; }
-        for period in 1..self.word.len() / 2 {
-            if self.word.len().is_multiple_of(period) {
-                let mut periodic = true;
-                for i in period..self.word.len() {
-                    if self.word[i] != self.word[i % period] {
-                        periodic = false;
-                        break;
-                    }
-                }
-                if periodic {
-                    return false;
-                }
-            }
-        }
-        true
+        no_repeating_period(&self.word)
     }
 }
 
@@ -130,23 +157,39 @@ pub struct PenroseSequence {
 
 impl PenroseSequence {
     /// Create a Penrose sequence by substitution: L → LS, S → L.
-    pub fn new(n_substitutions: u32) -> Self {
+    /// `None` past 32 substitutions.
+    pub fn new(n_substitutions: u32) -> Option<Self> {
+        if n_substitutions > 32 {
+            return None;
+        }
         let long = GoldenRatio::PHI;
         let short = 1.0;
         let mut intervals = vec![true]; // Start with L
 
         for _ in 0..n_substitutions {
-            intervals = intervals.iter().flat_map(|&is_long| {
-                if is_long { vec![true, false] } else { vec![true] }
-            }).collect();
+            intervals = intervals
+                .iter()
+                .flat_map(|&is_long| {
+                    if is_long {
+                        vec![true, false]
+                    } else {
+                        vec![true]
+                    }
+                })
+                .collect();
         }
 
-        Self { long, short, intervals }
+        Some(Self {
+            long,
+            short,
+            intervals,
+        })
     }
 
     /// Total length of the sequence.
     pub fn total_length(&self) -> f64 {
-        self.intervals.iter()
+        self.intervals
+            .iter()
             .map(|&is_long| if is_long { self.long } else { self.short })
             .sum()
     }
@@ -161,7 +204,9 @@ impl PenroseSequence {
     /// Ratio of long to short intervals should approach φ.
     pub fn ratio(&self) -> f64 {
         let (longs, shorts) = self.counts();
-        if shorts == 0 { return f64::INFINITY; }
+        if shorts == 0 {
+            return f64::INFINITY;
+        }
         longs as f64 / shorts as f64
     }
 
@@ -176,22 +221,7 @@ impl PenroseSequence {
 
     /// Verify aperiodicity.
     pub fn is_aperiodic(&self) -> bool {
-        if self.intervals.len() < 4 { return true; }
-        for period in 1..self.intervals.len() / 2 {
-            if self.intervals.len().is_multiple_of(period) {
-                let mut periodic = true;
-                for i in period..self.intervals.len() {
-                    if self.intervals[i] != self.intervals[i % period] {
-                        periodic = false;
-                        break;
-                    }
-                }
-                if periodic {
-                    return false;
-                }
-            }
-        }
-        true
+        no_repeating_period(&self.intervals)
     }
 }
 
@@ -224,7 +254,7 @@ mod tests {
 
     #[test]
     fn test_fibonacci_ratio() {
-        let fib = FibonacciSequence::new().substitute_n(15);
+        let fib = FibonacciSequence::new().substitute_n(15).unwrap();
         let ratio = fib.ratio();
         assert!(GoldenRatio::is_golden(ratio, 0.1));
     }
@@ -233,26 +263,26 @@ mod tests {
     fn test_fibonacci_length_is_fib_number() {
         // F(n) where F(1)=1, F(2)=2, F(3)=3, F(4)=5, F(5)=8, ...
         // The lengths of the Fibonacci word are Fibonacci numbers
-        let fib = FibonacciSequence::new().substitute_n(5);
+        let fib = FibonacciSequence::new().substitute_n(5).unwrap();
         assert_eq!(fib.len(), 13); // F(7) = 13
     }
 
     #[test]
     fn test_fibonacci_aperiodic() {
-        let fib = FibonacciSequence::new().substitute_n(10);
+        let fib = FibonacciSequence::new().substitute_n(10).unwrap();
         assert!(fib.is_aperiodic());
     }
 
     #[test]
     fn test_fibonacci_counts() {
-        let fib = FibonacciSequence::new().substitute_n(10);
+        let fib = FibonacciSequence::new().substitute_n(10).unwrap();
         let (zeros, ones) = fib.counts();
         assert!(zeros > ones); // 0s are more frequent
     }
 
     #[test]
     fn test_fibonacci_contains() {
-        let fib = FibonacciSequence::new().substitute_n(8);
+        let fib = FibonacciSequence::new().substitute_n(8).unwrap();
         assert!(fib.contains(&[0, 1]));
         assert!(fib.contains(&[1, 0]));
         // "11" never appears in the Fibonacci word
@@ -262,45 +292,45 @@ mod tests {
     #[test]
     fn test_fibonacci_no_11() {
         // The Fibonacci word never contains "11"
-        let fib = FibonacciSequence::new().substitute_n(15);
+        let fib = FibonacciSequence::new().substitute_n(15).unwrap();
         assert!(!fib.contains(&[1, 1]));
     }
 
     #[test]
     fn test_fibonacci_no_000() {
         // The Fibonacci word never contains "000"
-        let fib = FibonacciSequence::new().substitute_n(15);
+        let fib = FibonacciSequence::new().substitute_n(15).unwrap();
         assert!(!fib.contains(&[0, 0, 0]));
     }
 
     #[test]
     fn test_penrose_sequence() {
-        let seq = PenroseSequence::new(5);
-        assert!(seq.len() > 0);
+        let seq = PenroseSequence::new(5).unwrap();
+        assert!(!seq.is_empty());
     }
 
     #[test]
     fn test_penrose_ratio() {
-        let seq = PenroseSequence::new(12);
+        let seq = PenroseSequence::new(12).unwrap();
         let ratio = seq.ratio();
         assert!(GoldenRatio::is_golden(ratio, 0.1));
     }
 
     #[test]
     fn test_penrose_total_length() {
-        let seq = PenroseSequence::new(5);
+        let seq = PenroseSequence::new(5).unwrap();
         assert!(seq.total_length() > 0.0);
     }
 
     #[test]
     fn test_penrose_aperiodic() {
-        let seq = PenroseSequence::new(8);
+        let seq = PenroseSequence::new(8).unwrap();
         assert!(seq.is_aperiodic());
     }
 
     #[test]
     fn test_penrose_counts() {
-        let seq = PenroseSequence::new(10);
+        let seq = PenroseSequence::new(10).unwrap();
         let (longs, shorts) = seq.counts();
         assert!(longs > 0);
         assert!(shorts > 0);
@@ -308,7 +338,7 @@ mod tests {
 
     #[test]
     fn test_fibonacci_serialization() {
-        let fib = FibonacciSequence::new().substitute_n(5);
+        let fib = FibonacciSequence::new().substitute_n(5).unwrap();
         let json = serde_json::to_string(&fib).unwrap();
         let back: FibonacciSequence = serde_json::from_str(&json).unwrap();
         assert_eq!(back.word, fib.word);
@@ -316,7 +346,7 @@ mod tests {
 
     #[test]
     fn test_penrose_serialization() {
-        let seq = PenroseSequence::new(5);
+        let seq = PenroseSequence::new(5).unwrap();
         let json = serde_json::to_string(&seq).unwrap();
         let back: PenroseSequence = serde_json::from_str(&json).unwrap();
         assert_eq!(back.intervals, seq.intervals);

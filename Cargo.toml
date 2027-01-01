@@ -1,10 +1,11 @@
 [package]
 name = "lau-penrose-growth"
-version = "0.1.1"
+version = "0.2.0"
+exclude = ["AGENT.md", "memory/"]
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/SuperInstance/lau-penrose-growth"
-description = "Grow don't calculate — Penrose tilings, golden spirals, and shell growth as deterministic aperiodic structure without computation"
+description = "Penrose rhomb patches by deflation, golden-ratio and Fibonacci arithmetic, and logarithmic-spiral shell growth"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
