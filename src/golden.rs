@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn test_phi_value() {
-        assert!((GoldenRatio::PHI - 1.6180339887).abs() < 1e-7);
+        assert!((GoldenRatio::PHI - (1.0 + 5.0_f64.sqrt()) / 2.0).abs() < 1e-15);
     }
 
     #[test]
