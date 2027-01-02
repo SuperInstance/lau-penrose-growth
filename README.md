@@ -48,7 +48,6 @@ cargo build
 ### Dependencies
 
 - `serde` 1.x (with `derive`) — serialization for all types
-- `nalgebra` 0.33 — linear algebra support
 
 ### Dev Dependencies
 

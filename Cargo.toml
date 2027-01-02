@@ -9,7 +9,6 @@ description = "Penrose rhomb patches by deflation, golden-ratio and Fibonacci ar
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-nalgebra = "0.33"
 
 [dev-dependencies]
 serde_json = "1.0.150"
